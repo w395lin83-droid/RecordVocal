@@ -28,26 +28,26 @@ RecordVocalProcessor::~RecordVocalProcessor() = default;
 juce::AudioProcessorValueTreeState::ParameterLayout RecordVocalProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        kParamFeel, "唱片感", juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 60.0f,
+        kParamFeel, juce::String::fromUTF8("唱片感"), juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 60.0f,
         juce::AudioParameterFloatAttributes().withLabel("%")));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        kParamStyle, "風格",
-        juce::StringArray{"華語流行", "抒情慢歌", "R&B", "電音", "民謠清唱"}, 0));
+        kParamStyle, juce::String::fromUTF8("風格"),
+        juce::StringArray{juce::String::fromUTF8("華語流行"), juce::String::fromUTF8("抒情慢歌"), juce::String::fromUTF8("R&B"), juce::String::fromUTF8("電音"), juce::String::fromUTF8("民謠清唱")}, 0));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
-        kParamMode, "模式", juce::StringArray{"即時監聽", "錄音室品質"}, 0));
+        kParamMode, juce::String::fromUTF8("模式"), juce::StringArray{juce::String::fromUTF8("即時監聽"), juce::String::fromUTF8("錄音室品質")}, 0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        kParamTune, "修音", juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 0.0f,
+        kParamTune, juce::String::fromUTF8("修音"), juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("%")));
     // 預設 0%：即時監聽（44.1 kHz / 128 samples）時插件本身必須是
     // 0 samples 延遲；修音開啟會增加 64 samples，總延遲約 +1.45 ms。
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        kParamReverb, "空間感", juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 25.0f,
+        kParamReverb, juce::String::fromUTF8("空間感"), juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 25.0f,
         juce::AudioParameterFloatAttributes().withLabel("%")));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        kParamInGain, "輸入音量", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
+        kParamInGain, juce::String::fromUTF8("輸入音量"), juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        kParamOutGain, "輸出音量", juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
+        kParamOutGain, juce::String::fromUTF8("輸出音量"), juce::NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
     params.push_back(std::make_unique<juce::AudioParameterBool>(kParamBypass, "Bypass", false));
     return {params.begin(), params.end()};
@@ -164,11 +164,11 @@ float RecordVocalProcessor::calibrationProgress() const {
 
 juce::String RecordVocalProcessor::calibrationStatus() const {
     if (calibrating.load())
-        return "校準中…請正常唱 10 秒（" + juce::String((int)(calibrationProgress() * 100.0f)) + "%）";
+        return juce::String::fromUTF8("校準中…請正常唱 10 秒（") + juce::String((int)(calibrationProgress() * 100.0f)) + juce::String::fromUTF8("%）");
     bool done = false;
     for (auto& c : chains) if (c.calib.done) done = true;
-    if (done) return "已校準：已依你的聲音調整 EQ / 齒音";
-    return "尚未校準：按「自動校準」並唱 10 秒";
+    if (done) return juce::String::fromUTF8("已校準：已依你的聲音調整 EQ / 齒音");
+    return juce::String::fromUTF8("尚未校準：按「自動校準」並唱 10 秒");
 }
 
 double RecordVocalProcessor::currentLatencyMs() const {
@@ -186,13 +186,13 @@ recordvocal::LatencyBudget RecordVocalProcessor::getLatencyBudget() const {
 }
 
 juce::String RecordVocalProcessor::getAdvancedInfo() const {
-    if (chains.empty()) return "尚未開始處理";
+    if (chains.empty()) return juce::String::fromUTF8("尚未開始處理");
     const auto& c = chains[0];
-    return "EQ 去悶 " + juce::String(c.lastMudDb, 1) + " dB（250 Hz）  •  空氣感 +" +
-           juce::String(c.lastAirDb, 1) + " dB（12 kHz）\n壓縮 " +
-           juce::String(c.lastCompRatio, 1) + ":1（門檻 " +
-           juce::String(c.lastCompThresholdDb, 1) + " dB）  •  去齒音 " +
-           juce::String((int)(c.lastDeesserAmount * 100.0f)) + "%  •  空間感 " +
+    return juce::String::fromUTF8("EQ 去悶 ") + juce::String(c.lastMudDb, 1) + juce::String::fromUTF8(" dB（250 Hz）  •  空氣感 +") +
+           juce::String(c.lastAirDb, 1) + juce::String::fromUTF8(" dB（12 kHz）\n壓縮 ") +
+           juce::String(c.lastCompRatio, 1) + juce::String::fromUTF8(":1（門檻 ") +
+           juce::String(c.lastCompThresholdDb, 1) + juce::String::fromUTF8(" dB）  •  去齒音 ") +
+           juce::String((int)(c.lastDeesserAmount * 100.0f)) + juce::String::fromUTF8("%  •  空間感 ") +
            juce::String((int)(c.lastReverbMix * 100.0f)) + "%";
 }
 

@@ -31,12 +31,12 @@ RecordVocalEditor::RecordVocalEditor(RecordVocalProcessor& p)
     : AudioProcessorEditor(&p), processor(p), apvts(p.apvts) {
     setSize(620, 700); // 進階收起時高度；打開時 setSize(620, 960)
 
-    brandLabel.setText("利聲直播專用", juce::dontSendNotification);
+    brandLabel.setText(juce::String::fromUTF8("利聲直播專用"), juce::dontSendNotification);
     brandLabel.setFont(juce::Font(16.0f, juce::Font::bold));
     brandLabel.setColour(juce::Label::textColourId, accentColour);
     addAndMakeVisible(brandLabel);
 
-    titleLabel.setText("一鍵唱片人聲", juce::dontSendNotification);
+    titleLabel.setText(juce::String::fromUTF8("一鍵唱片人聲"), juce::dontSendNotification);
     titleLabel.setFont(juce::Font(32.0f, juce::Font::bold));
     titleLabel.setColour(juce::Label::textColourId, textColour);
     addAndMakeVisible(titleLabel);
@@ -54,7 +54,7 @@ RecordVocalEditor::RecordVocalEditor(RecordVocalProcessor& p)
     feelSlider.setColour(juce::Slider::textBoxTextColourId, textColour);
     feelSlider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff1a1a1a));
     addAndMakeVisible(feelSlider);
-    feelLabel.setText("唱片感", juce::dontSendNotification);
+    feelLabel.setText(juce::String::fromUTF8("唱片感"), juce::dontSendNotification);
     feelLabel.setFont(juce::Font(22.0f, juce::Font::bold));
     feelLabel.setColour(juce::Label::textColourId, textColour);
     feelLabel.setJustificationType(juce::Justification::centred);
@@ -63,7 +63,7 @@ RecordVocalEditor::RecordVocalEditor(RecordVocalProcessor& p)
     // 5 個風格按鈕（大按鈕）
     const auto& presets = recordvocal::stylePresets();
     for (int i = 0; i < 5; ++i) {
-        styleButtons[i].setButtonText(presets[i].nameZh);
+        styleButtons[i].setButtonText(juce::String::fromUTF8(presets[i].nameZh));
         styleButtons[i].onClick = [this, i] { applyStylePreset(i); };
         addAndMakeVisible(styleButtons[i]);
     }
@@ -97,7 +97,7 @@ RecordVocalEditor::RecordVocalEditor(RecordVocalProcessor& p)
     addAndMakeVisible(meterOutLabel);
 
     // ---- 進階摺疊區（預設收起）----
-    advancedToggleButton.setButtonText("進階 ▸");
+    advancedToggleButton.setButtonText(juce::String::fromUTF8("進階 ▸"));
     bigButton(advancedToggleButton, 18);
     advancedToggleButton.onClick = [this] { setAdvancedOpen(!advancedOpen); };
     addAndMakeVisible(advancedToggleButton);
@@ -106,7 +106,7 @@ RecordVocalEditor::RecordVocalEditor(RecordVocalProcessor& p)
     advancedInfoLabel.setColour(juce::Label::textColourId, textColour);
     addChildComponent(advancedInfoLabel);
 
-    auto makeAdvancedSlider = [&](juce::Slider& s, juce::Label& l, const char* text) {
+    auto makeAdvancedSlider = [&](juce::Slider& s, juce::Label& l, const juce::String& text) {
         s.setSliderStyle(juce::Slider::LinearHorizontal);
         s.setTextBoxStyle(juce::Slider::TextBoxRight, false, 70, 30);
         s.setColour(juce::Slider::textBoxTextColourId, textColour);
@@ -118,16 +118,16 @@ RecordVocalEditor::RecordVocalEditor(RecordVocalProcessor& p)
         l.setColour(juce::Label::textColourId, textColour);
         addChildComponent(l);
     };
-    makeAdvancedSlider(tuneSlider, tuneLabel, "修音");
-    makeAdvancedSlider(reverbSlider, reverbLabel, "空間感");
-    makeAdvancedSlider(inGainSlider, inGainLabel, "輸入");
-    makeAdvancedSlider(outGainSlider, outGainLabel, "輸出");
+    makeAdvancedSlider(tuneSlider, tuneLabel, juce::String::fromUTF8("修音"));
+    makeAdvancedSlider(reverbSlider, reverbLabel, juce::String::fromUTF8("空間感"));
+    makeAdvancedSlider(inGainSlider, inGainLabel, juce::String::fromUTF8("輸入"));
+    makeAdvancedSlider(outGainSlider, outGainLabel, juce::String::fromUTF8("輸出"));
     tuneSlider.setRange(0.0, 100.0, 0.1);
     reverbSlider.setRange(0.0, 100.0, 0.1);
     inGainSlider.setRange(-12.0, 12.0, 0.1);
     outGainSlider.setRange(-12.0, 12.0, 0.1);
 
-    calibrateButton.setButtonText("自動校準（唱 10 秒）");
+    calibrateButton.setButtonText(juce::String::fromUTF8("自動校準（唱 10 秒）"));
     bigButton(calibrateButton, 18);
     calibrateButton.onClick = [this] { processor.startCalibration(); };
     addChildComponent(calibrateButton);
@@ -161,7 +161,7 @@ RecordVocalEditor::~RecordVocalEditor() { stopTimer(); }
 
 void RecordVocalEditor::setAdvancedOpen(bool open) {
     advancedOpen = open;
-    advancedToggleButton.setButtonText(open ? "進階 ▾ 收起" : "進階 ▸");
+    advancedToggleButton.setButtonText(open ? juce::String::fromUTF8("進階 ▾ 收起") : juce::String::fromUTF8("進階 ▸"));
     advancedInfoLabel.setVisible(open);
     tuneSlider.setVisible(open); tuneLabel.setVisible(open);
     reverbSlider.setVisible(open); reverbLabel.setVisible(open);
@@ -181,63 +181,61 @@ void RecordVocalEditor::applyStylePreset(int styleIndex) {
     // 錄音室品質模式完整生效；即時模式仍會被上限壓到 30%。
     apvts.getParameter("tune")->setValueNotifyingHost(presets[styleIndex].defaultTune);
     for (int i = 0; i < 5; ++i) styleButton(styleButtons[i], i == styleIndex);
-    currentStyleLabel.setText("現在風格：" + juce::String(presets[styleIndex].nameZh),
+    currentStyleLabel.setText(juce::String::fromUTF8("現在風格：") + juce::String::fromUTF8(presets[styleIndex].nameZh),
                               juce::dontSendNotification);
 }
 
 void RecordVocalEditor::updateSwitchTexts() {
     const bool live = liveSwitchButton.getToggleState();
-    liveSwitchButton.setButtonText(live ? "即時監聽：開" : "即時監聽：關（錄音室品質）");
+    liveSwitchButton.setButtonText(live ? juce::String::fromUTF8("即時監聽：開") : juce::String::fromUTF8("即時監聽：關（錄音室品質）"));
     liveSwitchButton.setColour(juce::TextButton::buttonColourId,
                                live ? accentColour : juce::Colour(0xff2a2a2a));
     liveSwitchButton.setColour(juce::TextButton::textColourOffId,
                                live ? juce::Colours::black : textColour);
     // Bypass 開的時候紅底白字，一眼看懂現在是原聲
     const bool bypassed = bypassButton.getToggleState();
-    bypassButton.setButtonText(bypassed ? "Bypass：開（原聲）" : "Bypass：關");
+    bypassButton.setButtonText(bypassed ? juce::String::fromUTF8("Bypass：開（原聲）") : juce::String::fromUTF8("Bypass：關"));
     bypassButton.setColour(juce::TextButton::buttonColourId,
                            bypassed ? dangerColour : juce::Colour(0xff2a2a2a));
     bypassButton.setColour(juce::TextButton::textColourOffId, textColour);
     const int style = (int)apvts.getRawParameterValue("style")->load();
     const auto& presets = recordvocal::stylePresets();
     if (style >= 0 && style < (int)presets.size())
-        currentStyleLabel.setText("現在風格：" + juce::String(presets[style].nameZh),
+        currentStyleLabel.setText(juce::String::fromUTF8("現在風格：") + juce::String::fromUTF8(presets[style].nameZh),
                                   juce::dontSendNotification);
 }
 
 void RecordVocalEditor::updateLatencyLabel() {
     const auto budget = processor.getLatencyBudget();
     juce::String mode = apvts.getRawParameterValue("mode")->load() < 0.5f
-                            ? "即時監聽"
-                            : "錄音室品質";
+                            ? juce::String::fromUTF8("即時監聽")
+                            : juce::String::fromUTF8("錄音室品質");
     // 44.1k/128：總約 7.3 ms（插件 0 samples 時）— 上限邊緣，可接受
     // 44.1k/256：總約 13.1 ms — 只建議混音，不建議邊唱邊聽
     // 48k/64：總約 4.2 ms — 更低延遲的建議設定
     juce::String text =
-        "插件延遲：" + juce::String(budget.pluginMs(), 2) + " ms（" +
-        juce::String(processor.getLatencySamples()) + " samples）• " + mode +
-        "\n目前總延遲估計約 " + juce::String(budget.totalMs(), 1) + " ms（" +
+        juce::String::fromUTF8("插件延遲：") + juce::String(budget.pluginMs(), 2) + juce::String::fromUTF8(" ms（") +
+        juce::String(processor.getLatencySamples()) + juce::String::fromUTF8(" samples）• ") + mode +
+        juce::String::fromUTF8("\n目前總延遲估計約 ") + juce::String(budget.totalMs(), 1) + juce::String::fromUTF8(" ms（") +
         juce::String((int)budget.sampleRate) + " Hz / " +
-        juce::String(budget.bufferSamples) + " samples，含介面約 1.5 ms）— " +
-        juce::String(budget.recommendationZh());
+        juce::String(budget.bufferSamples) + juce::String::fromUTF8(" samples，含介面約 1.5 ms）— ") +
+        juce::String::fromUTF8(budget.recommendationZh());
     if (processor.getLatencySamples() > 0)
-        text += "\n修音已開啟，插件延遲 +" + juce::String(budget.pluginMs(), 2) +
-                " ms；即時監聽請關閉修音";
+        text += juce::String::fromUTF8("\n修音已開啟，插件延遲 +") + juce::String(budget.pluginMs(), 2) +
+                juce::String::fromUTF8(" ms；即時監聽請關閉修音");
     if (budget.bufferSamples >= 256 && budget.sampleRate < 80000.0)
-        text += "\n256 在 44.1k 壓不到 10ms 內（瓶頸是 Buffer，不是插件）。"
-                " 解法：改 128 samples（總約 7.3ms），或提高取樣率到 88.2k/96k"
-                "（256 總約 7.3/6.8ms），或用介面 Direct Monitoring 聽乾聲";
+        text += juce::String::fromUTF8("\n256 在 44.1k 壓不到 10ms 內（瓶頸是 Buffer，不是插件）。解法：改 128 samples（總約 7.3ms），或提高取樣率到 88.2k/96k（256 總約 7.3/6.8ms），或用介面 Direct Monitoring 聽乾聲");
     else if (budget.bufferSamples >= 256)
-        text += "\n256 samples 只建議混音用，邊唱邊聽請改 128 samples";
+        text += juce::String::fromUTF8("\n256 samples 只建議混音用，邊唱邊聽請改 128 samples");
     latencyLabel.setText(text, juce::dontSendNotification);
 }
 
 void RecordVocalEditor::timerCallback() {
     inLevel = std::max(processor.getInputPeak(), inLevel * 0.95f);
     outLevel = std::max(processor.getOutputPeak(), outLevel * 0.95f);
-    meterInLabel.setText("輸入 " + juce::String(juce::Decibels::gainToDecibels(inLevel), 1) + " dB",
+    meterInLabel.setText(juce::String::fromUTF8("輸入 ") + juce::String(juce::Decibels::gainToDecibels(inLevel), 1) + " dB",
                          juce::dontSendNotification);
-    meterOutLabel.setText("輸出 " + juce::String(juce::Decibels::gainToDecibels(outLevel), 1) + " dB",
+    meterOutLabel.setText(juce::String::fromUTF8("輸出 ") + juce::String(juce::Decibels::gainToDecibels(outLevel), 1) + " dB",
                           juce::dontSendNotification);
     calibLabel.setText(processor.calibrationStatus(), juce::dontSendNotification);
     if (advancedOpen) advancedInfoLabel.setText(processor.getAdvancedInfo(), juce::dontSendNotification);
