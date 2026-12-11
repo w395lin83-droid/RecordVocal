@@ -213,7 +213,7 @@ struct DeEsser {
     void reset() { sideHp.reset(); sideLp.reset(); envFollower.reset(); }
     float process(float x) {
         // 側鏈：高通 5k 再低通 9k，得到齒音帶能量
-        float s = sideLp.process(sideHp.process(x));
+        float s = sideLp.process(x - sideHp.process(x)); // 真高通：原聲減低通
         float e = envFollower.process(std::fabs(s));
         const float eDb = gainToDb(e + 1e-9f);
         float gr = 0.0f;
@@ -388,7 +388,9 @@ struct CalibrationResult {
 struct VocalChain {
     float sampleRate = 48000.0f;
     // 使用者參數（由 PluginProcessor 的 APVTS 驅動）
-    float recordFeel = 50.0f;   // 0..100「唱片感」
+    float recordFeel = 60.0f;   // 0..100「唱片感」（平滑後的值）
+    float targetFeel = 60.0f;   // UI 目標值，process 內平滑追蹤，切換風格不跳變
+    float reverbUserFactor = 1.0f; // 使用者「空間感」微調倍率
     int style = 0;              // 0 華語流行 1 抒情慢歌 2 R&B 3 電音 4 民謠清唱
     bool liveMode = true;       // true=即時監聽 / false=錄音室品質
     float tuneAmount = 0.2f;    // 0..1
@@ -413,6 +415,8 @@ struct VocalChain {
     int sampleCounter = 0;
     float inPeak = 0.0f, outPeak = 0.0f;
     int fadeSamplesLeft = 0;
+    int lastStyle = -1;
+    int switchFadeLeft = 0;
 
     void prepare(float sr) {
         sampleRate = sr;
@@ -420,6 +424,7 @@ struct VocalChain {
         tracker.prepare(sr); shifter.reset(); reverb.prepare(sr);
         sampleCounter = 0; inPeak = outPeak = 0.0f;
         fadeSamplesLeft = (int)(sr * 0.05f); // 插入時 50ms 淡入，避免爆音
+        recordFeel = targetFeel; lastStyle = style; switchFadeLeft = 0;
         updateEq();
     }
     void reset() {
@@ -433,19 +438,19 @@ struct VocalChain {
     // 風格 + 唱片感 → 各模組參數曲線。集中在這裡，UI 只轉一個大旋鈕。
     void updateEq() {
         const float f = recordFeel / 100.0f;
-        hp.setHighPass(calib.done ? calib.suggestedHpHz : 80.0f, sampleRate);
+        hp.setHighPass(calib.done ? calib.suggestedHpHz : 70.0f, sampleRate);
         // 去悶：250 Hz 輕切，唱片感越高切越多（最多 -3 dB）
-        lastMudDb = -3.0f * f;
+        lastMudDb = -1.5f * f;
         eqMud.setPeaking(250.0f, sampleRate, lastMudDb, 0.8f);
         // 空氣感：12 kHz 高架，抒情/R&B 多一點，民謠少一點
-        float air = 1.0f + 2.0f * f;
+        float air = 0.5f + 1.5f * f;
         if (style == 4) air *= 0.5f;
         if (style == 1 || style == 2) air *= 1.2f;
         lastAirDb = air;
         eqAir.setHighShelf(12000.0f, sampleRate, air);
         // 壓縮：唱片感越高比越大、門檻越低
-        comp.thresholdDb = -24.0f + 8.0f * (1.0f - f);
-        comp.ratio = 2.0f + 3.0f * f;
+        comp.thresholdDb = -22.0f + 6.0f * (1.0f - f);
+        comp.ratio = 2.0f + 1.5f * f;
         lastCompThresholdDb = comp.thresholdDb;
         lastCompRatio = comp.ratio;
         comp.attackMs = liveMode ? 3.0f : 5.0f;
@@ -454,16 +459,24 @@ struct VocalChain {
         deesser.amount = calib.done ? calib.suggestedDeesser : (0.3f + 0.4f * f);
         lastDeesserAmount = deesser.amount;
         saturator.amount = 0.1f + 0.25f * f * (style == 3 ? 1.5f : 1.0f);
-        reverb.feedback = 0.80f + 0.06f * f;
+        reverb.feedback = 0.76f + 0.05f * f;
         reverb.wet = 1.0f;
         // Reverb 混合量：抒情最濕、民謠最乾、電音中等
         const float styleWet[5] = {0.22f, 0.35f, 0.28f, 0.18f, 0.12f};
-        reverbMix = clampf(styleWet[style] * (0.4f + 0.6f * f), 0.0f, 0.4f);
+        reverbMix = clampf(styleWet[style] * (0.3f + 0.5f * f) * reverbUserFactor, 0.0f, 0.35f);
         lastReverbMix = reverbMix;
     }
 
     float processSample(float x) {
         ++sampleCounter;
+        // 切換風格：清掉舊 Reverb 累積 + 30ms 音量下陷淡化，避免炸開
+        if (style != lastStyle) {
+            if (lastStyle != -1) { reverb.reset(); switchFadeLeft = (int)(sampleRate * 0.03f); }
+            lastStyle = style;
+        }
+        // 唱片感平滑追蹤（約 30ms），EQ/壓縮/Reverb 參數不瞬間跳變
+        recordFeel += 0.0007f * (targetFeel - recordFeel);
+        if ((sampleCounter & 255) == 0) updateEq();
         inPeak = std::max(inPeak * 0.9995f, std::fabs(x));
         float y = x * dbToGain(inputGainDb);
         y = autoLevel.process(y);
@@ -497,6 +510,11 @@ struct VocalChain {
         y = y * dbToGain(outputGainDb);
         // 安全限幅：天花板約 -1 dB，任何情況都不炸開
         y = std::tanh(y / 0.89f) * 0.89f;
+        if (switchFadeLeft > 0) {
+            const float fadeTotal = std::max(1.0f, sampleRate * 0.03f);
+            y *= 0.15f + 0.85f * (1.0f - (float)switchFadeLeft / fadeTotal);
+            --switchFadeLeft;
+        }
         if (fadeSamplesLeft > 0) {
             const float fadeTotal = std::max(1.0f, sampleRate * 0.05f);
             y *= 1.0f - (float)fadeSamplesLeft / fadeTotal;
