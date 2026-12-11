@@ -1,0 +1,39 @@
+name: Build RecordVocal VST3 / AU
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release -j 4
+      - name: Upload Windows VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecordVocal-Windows-VST3
+          path: build/RecordVocal_artefacts/Release/VST3/RecordVocal.vst3
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -GXcode
+      - name: Build
+        run: cmake --build build --config Release -j 4
+      - name: Upload macOS VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecordVocal-macOS-VST3
+          path: build/RecordVocal_artefacts/Release/VST3/RecordVocal.vst3
+      - name: Upload macOS AU
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecordVocal-macOS-AU
+          path: build/RecordVocal_artefacts/Release/AU/RecordVocal.component
