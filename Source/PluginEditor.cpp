@@ -75,6 +75,7 @@ RecordVocalEditor::RecordVocalEditor(RecordVocalProcessor& p)
     liveSwitchButton.onClick = [this] {
         const bool live = liveSwitchButton.getToggleState();
         apvts.getParameter("mode")->setValueNotifyingHost(live ? 0.0f : 1.0f);
+        if (live) apvts.getParameter("tune")->setValueNotifyingHost(0.0f);
         updateSwitchTexts();
         updateLatencyLabel();
     };
@@ -179,7 +180,9 @@ void RecordVocalEditor::applyStylePreset(int styleIndex) {
     apvts.getParameter("recordFeel")->setValueNotifyingHost(presets[styleIndex].defaultFeel / 100.0f);
     // 注意：即時監聽下修音會增加延遲，風格預設的修音量只在
     // 錄音室品質模式完整生效；即時模式仍會被上限壓到 30%。
-    apvts.getParameter("tune")->setValueNotifyingHost(presets[styleIndex].defaultTune);
+    // 即時監聽模式切風格不自動開修音，避免延遲 0→64 跳變造成爆音/回授
+    const bool live = (int)apvts.getRawParameterValue("mode")->load() == 0;
+    apvts.getParameter("tune")->setValueNotifyingHost(live ? 0.0f : presets[styleIndex].defaultTune);
     for (int i = 0; i < 5; ++i) styleButton(styleButtons[i], i == styleIndex);
     currentStyleLabel.setText(juce::String::fromUTF8("現在風格：") + juce::String::fromUTF8(presets[styleIndex].nameZh),
                               juce::dontSendNotification);

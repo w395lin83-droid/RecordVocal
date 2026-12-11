@@ -85,16 +85,15 @@ void RecordVocalProcessor::syncParamsToChains() {
     auto* outG = apvts.getRawParameterValue(kParamOutGain);
     if (!feel || !style || !mode || !tune || !reverb || !inG || !outG) return;
     for (auto& c : chains) {
-        c.recordFeel = feel->load();
+        c.targetFeel = feel->load();
         c.style = (int)style->load();
         c.liveMode = ((int)mode->load() == 0);
         c.tuneAmount = tune->load() / 100.0f;
         c.tuneOn = c.tuneAmount > 0.001f;
         c.inputGainDb = inG->load();
         c.outputGainDb = outG->load();
-        c.updateEq();
-        // Reverb 混合：風格推導值 × 使用者「空間感」微調（0..100% → 0..1.5 倍）
-        c.reverbMix = recordvocal::clampf(c.reverbMix * (reverb->load() / 25.0f), 0.0f, 0.6f);
+        // Reverb 混合倍率交給 chain 在 updateEq 內套用（平滑追蹤時一起更新）
+        c.reverbUserFactor = reverb->load() / 25.0f;
     }
     // 延遲如實回報：修音開 → 64 samples，關 → 0
     const int wantLatency = chains.empty() ? 0 : chains[0].latencySamples();
