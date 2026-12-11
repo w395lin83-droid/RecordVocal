@@ -182,7 +182,7 @@ struct Compressor {
 // 像 Waves Vocal Rider 的概念：慢速 RMS 追蹤，把音量自動推向目標，
 // 變化很慢（數百毫秒），不會抽動、不增加延遲。增益範圍限制在 ±6 dB。
 struct AutoLevel {
-    float targetDb = -18.0f, maxGainDb = 6.0f;
+    float targetDb = -20.0f, maxGainDb = 3.0f;
     float rms = 0.0f, gainDb = 0.0f, sampleRate = 48000.0f;
     void prepare(float sr) { sampleRate = sr; rms = 0.0f; gainDb = 0.0f; }
     void reset() { rms = 0.0f; gainDb = 0.0f; }
@@ -191,7 +191,7 @@ struct AutoLevel {
         const float alpha = 1.0f - std::exp(-1.0f / (0.4f * sampleRate));
         rms += alpha * (x * x - rms);
         const float rmsDb = gainToDb(std::sqrt(std::max(rms, 1e-12f)));
-        const float wanted = clampf(targetDb - rmsDb, -maxGainDb, maxGainDb);
+        const float wanted = rmsDb < -50.0f ? 0.0f : clampf(targetDb - rmsDb, -maxGainDb, maxGainDb);
         // 增益平滑：每 sample 只移動一點點，避免 zipper noise
         gainDb += 0.0005f * (wanted - gainDb);
         return x * dbToGain(gainDb);
@@ -229,7 +229,7 @@ struct Saturator {
     float amount = 0.2f;
     float process(float x) const {
         const float drive = 1.0f + amount * 2.0f;
-        return std::tanh(x * drive) / std::tanh(drive) * (1.0f + amount * 0.1f);
+        return std::tanh(x * drive) / drive;
     }
 };
 
@@ -412,12 +412,14 @@ struct VocalChain {
     Freeverb reverb;
     int sampleCounter = 0;
     float inPeak = 0.0f, outPeak = 0.0f;
+    int fadeSamplesLeft = 0;
 
     void prepare(float sr) {
         sampleRate = sr;
         autoLevel.prepare(sr); comp.prepare(sr); deesser.prepare(sr);
         tracker.prepare(sr); shifter.reset(); reverb.prepare(sr);
         sampleCounter = 0; inPeak = outPeak = 0.0f;
+        fadeSamplesLeft = (int)(sr * 0.05f); // 插入時 50ms 淡入，避免爆音
         updateEq();
     }
     void reset() {
@@ -436,7 +438,7 @@ struct VocalChain {
         lastMudDb = -3.0f * f;
         eqMud.setPeaking(250.0f, sampleRate, lastMudDb, 0.8f);
         // 空氣感：12 kHz 高架，抒情/R&B 多一點，民謠少一點
-        float air = 2.0f + 3.0f * f;
+        float air = 1.0f + 2.0f * f;
         if (style == 4) air *= 0.5f;
         if (style == 1 || style == 2) air *= 1.2f;
         lastAirDb = air;
@@ -448,7 +450,7 @@ struct VocalChain {
         lastCompRatio = comp.ratio;
         comp.attackMs = liveMode ? 3.0f : 5.0f;
         comp.releaseMs = liveMode ? 100.0f : 160.0f;
-        comp.makeupDb = 2.0f * f;
+        comp.makeupDb = 1.5f * f;
         deesser.amount = calib.done ? calib.suggestedDeesser : (0.3f + 0.4f * f);
         lastDeesserAmount = deesser.amount;
         saturator.amount = 0.1f + 0.25f * f * (style == 3 ? 1.5f : 1.0f);
@@ -456,7 +458,7 @@ struct VocalChain {
         reverb.wet = 1.0f;
         // Reverb 混合量：抒情最濕、民謠最乾、電音中等
         const float styleWet[5] = {0.22f, 0.35f, 0.28f, 0.18f, 0.12f};
-        reverbMix = clampf(styleWet[style] * (0.5f + f), 0.0f, 0.6f);
+        reverbMix = clampf(styleWet[style] * (0.4f + 0.6f * f), 0.0f, 0.4f);
         lastReverbMix = reverbMix;
     }
 
@@ -490,9 +492,16 @@ struct VocalChain {
         }
         y = shifter.process(y, cents, effTune);
         // 平行 Reverb：乾聲直通，濕聲另外加
-        const float wet = reverb.process(y);
+        const float wet = reverb.process(y * 0.5f);
         y = y + wet * reverbMix;
         y = y * dbToGain(outputGainDb);
+        // 安全限幅：天花板約 -1 dB，任何情況都不炸開
+        y = std::tanh(y / 0.89f) * 0.89f;
+        if (fadeSamplesLeft > 0) {
+            const float fadeTotal = std::max(1.0f, sampleRate * 0.05f);
+            y *= 1.0f - (float)fadeSamplesLeft / fadeTotal;
+            --fadeSamplesLeft;
+        }
         outPeak = std::max(outPeak * 0.9995f, std::fabs(y));
         return flushDenormal(y);
     }
